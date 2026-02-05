@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Citizen Data Dashboard</title>
+    
+    <!-- External Libraries -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- Added Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Icons and Fonts -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-body: #f1f5f9;
+            --bg-card: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- Header --- */
+        header {
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 70px;
+            flex-shrink: 0;
+            z-index: 100;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 1.25rem;
+            color: var(--primary);
+        }
+
+        .controls-area {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .search-container {
+            position: relative;
+            width: 250px;
+        }
+
+        .search-container input {
+            width: 100%;
+            padding: 0.6rem 1rem 0.6rem 2.5rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        .search-container input:focus, .filter-select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .search-container i {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+        }
+
+        /* Cluster Filter Dropdown */
+        .filter-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .filter-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .filter-select {
+            padding: 0.6rem 2rem 0.6rem 1rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            background-color: #fff;
+            color: var(--text-main);
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.7rem center;
+            background-size: 1em;
+            min-width: 200px;
+        }
+
+        /* --- Main Layout --- */
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            padding: 1.5rem;
+            gap: 1.5rem;
+        }
+
+        /* --- Sidebar / Metrics --- */
+        .sidebar {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            flex-shrink: 0;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+
+        .metric-card {
+            background: var(--bg-card);
+            padding: 1.25rem;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .metric-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .metric-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+        .bg-indigo { background: #e0e7ff; color: #4338ca; }
+        .bg-green { background: #d1fae5; color: #065f46; }
+        .bg-blue { background: #dbeafe; color: #1e40af; }
+        .bg-pink { background: #fce7f3; color: #9d174d; }
+
+        /* --- Content Area (Map & Table) --- */
+        .content-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            min-width: 0;
+        }
+
+        /* Map Container */
+        .map-wrapper {
+            height: 42%; 
+            flex: none; 
+            background: var(--bg-card);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+            position: relative;
+            overflow: hidden;
+            min-height: 250px;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* --- Tabs Navigation --- */
+        .tabs-nav {
+            display: flex;
+            background: #e2e8f0;
+            padding: 0.25rem;
+            border-radius: 8px;
+            gap: 0.5rem;
+            width: fit-content;
+        }
+
+        .tab-btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            background: transparent;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .tab-btn.active {
+            background: var(--bg-card);
+            color: var(--primary);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            font-weight: 600;
+        }
+
+        /* --- Tab Content Containers --- */
+        .tab-content-wrapper {
+            flex: 1;
+            background: var(--bg-card);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .tab-content-wrapper.active {
+            display: flex;
+        }
+
+        /* --- Households Directory Styles --- */
+        .hh-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .hh-grid {
+            padding: 1.5rem;
+            height: 100%;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 1.5rem;
+            align-content: start;
+        }
+
+        .hh-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+            height: fit-content;
+        }
+
+        .hh-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .hh-card-header {
+            padding: 1rem;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: center; /* Center ID */
+            align-items: center;
+        }
+
+        .hh-id {
+            font-weight: 700;
+            color: var(--text-main);
+            font-size: 1rem;
+            text-align: center;
+            width: 100%;
+        }
+        
+        /* Removed .hh-cluster-badge from header */
+
+        .hh-card-body {
+            padding: 1rem;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        /* NEW: Cluster Row to show below HH_ID */
+        .hh-cluster-row {
+            display: flex;
+            justify-content: center; /* Centered Badge */
+            align-items: center;
+            margin-bottom: 0.75rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px dashed var(--border);
+        }
+
+        .hh-detail-row {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .hh-detail-row i {
+            width: 14px;
+            text-align: center;
+            color: var(--primary);
+        }
+
+        .hh-members-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .hh-members-list {
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 0.5rem;
+        }
+
+        .hh-member-pill {
+            background: #f1f5f9;
+            color: var(--text-main);
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .hh-member-pill:hover {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+        }
+        
+        .hh-card-footer {
+            padding: 0.75rem 1rem;
+            background: #fff;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: center;
+        }
+
+        .hh-map-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            transition: all 0.2s;
+            background: #f8fafc;
+            font-size: 0.85rem;
+        }
+
+        .hh-map-link:hover {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+        }
+
+        /* --- Citizen Popup Modal Styles --- */
+        #citizenModalOverlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+            z-index: 2000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        #citizenModalOverlay.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        #citizenModal {
+            background: var(--bg-card);
+            border-radius: 12px;
+            box-shadow: 0 20px 25px rgba(0, 0, 0, 0.15);
+            width: 90%;
+            max-width: 450px;
+            border: 1px solid var(--border);
+            position: relative;
+            animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .citizen-modal-header {
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .citizen-modal-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .close-modal-btn {
+            background: transparent;
+            border: none;
+            font-size: 1.5rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 50%;
+            transition: background 0.2s;
+        }
+
+        .close-modal-btn:hover {
+            background: #f1f5f9;
+            color: var(--danger);
+        }
+
+        .citizen-modal-body {
+            padding: 1.5rem;
+        }
+
+        .citizen-detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .citizen-detail-row:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .c-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .c-value {
+            font-size: 1rem;
+            color: var(--text-main);
+            font-weight: 500;
+            text-align: right;
+        }
+
+        /* Table Container */
+        .table-wrapper {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .table-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .table-title {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        .table-scroll {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+        }
+
+        table {
+            width: max-content;
+            min-width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            text-align: left;
+        }
+
+        thead {
+            background: #f8fafc;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        th {
+            padding: 0.75rem 1.25rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 0.6rem 1.25rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-main);
+            white-space: nowrap;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover {
+            background-color: #f8fafc;
+        }
+
+        /* Pagination Footer */
+        .pagination-footer {
+            padding: 0.75rem 1.5rem;
+            border-top: 1px solid var(--border);
+            background: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .pagination-info {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .pagination-controls {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-page {
+            padding: 0.4rem 0.8rem;
+            border: 1px solid var(--border);
+            background: #fff;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            color: var(--text-main);
+            min-width: 80px;
+        }
+
+        .btn-page:hover:not(:disabled) {
+            background: var(--bg-body);
+            border-color: var(--primary);
+        }
+
+        .btn-page:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #f1f5f9;
+        }
+
+        /* --- Charts Container --- */
+        .charts-wrapper {
+            padding: 1.5rem;
+            height: 100%;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .chart-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem;
+            height: 350px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .chart-title {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        /* Loading Overlay */
+        #loading-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            transition: opacity 0.3s ease;
+        }
+
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 5px solid var(--border);
+            border-bottom-color: var(--primary);
+            border-radius: 50%;
+            animation: rotation 1s linear infinite;
+            margin-bottom: 1rem;
+        }
+
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+
+        /* Custom Marker Styles */
+        .marker-container {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+        }
+
+        .marker-pin {
+            width: 28px;
+            height: 28px;
+            border-radius: 50% 50% 50% 0;
+            position: absolute;
+            transform: rotate(-45deg);
+            left: 50%;
+            top: 50%;
+            margin: -14px 0 0 -14px;
+            box-shadow: 0 2px 3px rgba(0,0,0,0.2);
+            border: 2px solid #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2;
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+
+        .marker-container:hover .marker-pin {
+            transform: rotate(-45deg) scale(1.1);
+            z-index: 10;
+        }
+
+        .marker-icon {
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            margin: 3px 0 0 -3px; 
+            color: white;
+            font-size: 14px;
+            transform: rotate(45deg); 
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .badge {
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+        }
+        .badge-success { background: #dcfce7; color: #166534; }
+        .badge-pending { background: #fef9c3; color: #854d0e; }
+        .badge-error { background: #fee2e2; color: #991b1b; }
+
+        @media (max-width: 1024px) {
+            main { flex-direction: column; overflow-y: auto; }
+            .sidebar { width: 100%; flex-direction: row; overflow-x: auto; }
+            .metric-card { min-width: 200px; flex: 1; }
+            .content-area { height: auto; overflow: visible; }
+            .map-wrapper { height: 350px; flex: none; } 
+            .tab-content-wrapper { height: 600px; flex: none; }
+            
+            header {
+                flex-direction: column;
+                height: auto;
+                gap: 1rem;
+                padding: 1rem;
+            }
+            .controls-area {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .filter-select {
+                flex: 1;
+            }
+            .tabs-nav {
+                width: 100%;
+            }
+            .hh-grid {
+                grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); /* Adjust for mobile */
+            }
+            #citizenModal {
+                width: 95%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Citizen Popup Modal -->
+    <div id="citizenModalOverlay">
+        <div id="citizenModal">
+            <div class="citizen-modal-header">
+                <div class="citizen-modal-title">
+                    <i class="fa-solid fa-id-card" style="color: var(--primary)"></i>
+                    <span id="modalCitizenName">Citizen Name</span>
+                </div>
+                <button class="close-modal-btn" onclick="closeCitizenPopup()">
+                    <i class="fa-solid fa-times"></i>
+                </button>
+            </div>
+            <div class="citizen-modal-body">
+                <div class="citizen-detail-row">
+                    <span class="c-label">Aadhar Number</span>
+                    <span class="c-value" id="modalAadhar">-</span>
+                </div>
+                <div class="citizen-detail-row">
+                    <span class="c-label">Gender</span>
+                    <span class="c-value" id="modalGender">-</span>
+                </div>
+                <div class="citizen-detail-row">
+                    <span class="c-label">Date of Birth</span>
+                    <span class="c-value" id="modalDob">-</span>
+                </div>
+                <div class="citizen-detail-row">
+                    <span class="c-label">Age (Years)</span>
+                    <span class="c-value" id="modalAge">-</span>
+                </div>
+                <div class="citizen-detail-row">
+                    <span class="c-label">Caste</span>
+                    <span class="c-value" id="modalCaste">-</span>
+                </div>
+                <div class="citizen-detail-row">
+                    <span class="c-label">Subcaste</span>
+                    <span class="c-value" id="modalSubcaste">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Fetching and analyzing data...</div>
+    </div>
+
+    <header>
+        <div class="brand">
+            <i class="fa-solid fa-map-location-dot"></i>
+            <span>CitizenView Dashboard</span>
+        </div>
+        <div class="controls-area">
+            <div class="search-container">
+                <i class="fa-solid fa-search"></i>
+                <input type="text" id="globalSearch" placeholder="Search Name, Aadhar, or ID...">
+            </div>
+            
+            <div class="filter-wrapper">
+                <label class="filter-label">Filter Cluster:</label>
+                <select id="clusterFilter" class="filter-select">
+                    <option value="all">All Clusters</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <aside class="sidebar">
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span>Total Citizens</span>
+                    <div class="metric-icon bg-indigo"><i class="fa-solid fa-users"></i></div>
+                </div>
+                <div class="metric-value" id="stat-total">0</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span>Unique Households</span>
+                    <div class="metric-icon bg-green"><i class="fa-solid fa-house-chimney"></i></div>
+                </div>
+                <div class="metric-value" id="stat-households">0</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span>Total Male</span>
+                    <div class="metric-icon bg-blue"><i class="fa-solid fa-mars"></i></div>
+                </div>
+                <div class="metric-value" id="stat-male">0</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span>Total Female</span>
+                    <div class="metric-icon bg-pink"><i class="fa-solid fa-venus"></i></div>
+                </div>
+                <div class="metric-value" id="stat-female">0</div>
+            </div>
+        </aside>
+
+        <section class="content-area">
+            <!-- Map Container -->
+            <div class="map-wrapper">
+                <div id="map"></div>
+            </div>
+
+            <!-- Tabs Navigation -->
+            <div class="tabs-nav">
+                <button class="tab-btn" onclick="switchTab('charts')">Analytics</button>
+                <button class="tab-btn" onclick="switchTab('hh')">Households Directory</button>
+                <button class="tab-btn active" onclick="switchTab('table')">Registry Data</button>
+            </div>
+
+            <!-- Tab 1: Charts -->
+            <div id="tab-charts" class="tab-content-wrapper">
+                <div class="charts-wrapper">
+                    <div class="chart-card">
+                        <div class="chart-title">Caste Distribution</div>
+                        <canvas id="casteChart"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">Subcaste Distribution</div>
+                        <canvas id="subcasteChart"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">Age Groups</div>
+                        <canvas id="ageChart"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">Households per Cluster</div>
+                        <canvas id="clusterChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Households Directory -->
+            <div id="tab-hh" class="tab-content-wrapper">
+                <div class="hh-container">
+                    <div class="hh-grid" id="hhGrid">
+                        <!-- Cards will be injected here via JS efficiently -->
+                    </div>
+                    <!-- HH Pagination Footer -->
+                    <div class="pagination-footer">
+                        <div class="pagination-info" id="hhPaginationInfo">Showing 0-0 of 0</div>
+                        <div class="pagination-controls">
+                            <button id="prevHhBtn" class="btn-page"><i class="fa-solid fa-chevron-left"></i> Prev</button>
+                            <span id="hhPageIndicator" style="display:flex; align-items:center; font-size:0.85rem; padding:0 0.5rem; color:var(--text-muted);">Page 1</span>
+                            <button id="nextHhBtn" class="btn-page">Next <i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Data Table -->
+            <div id="tab-table" class="tab-content-wrapper active">
+                <div class="table-wrapper">
+                    <div class="table-header">
+                        <div class="table-title">Complete Registry Data</div>
+                    </div>
+                    <div class="table-scroll">
+                        <table id="dataTable">
+                            <thead>
+                                <tr id="tableHeadersRow"></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div class="pagination-footer">
+                        <div class="pagination-info" id="tablePaginationInfo">Showing 0-0 of 0</div>
+                        <div class="pagination-controls">
+                            <button id="prevBtn" class="btn-page"><i class="fa-solid fa-chevron-left"></i> Prev</button>
+                            <span id="pageIndicator" style="display:flex; align-items:center; font-size:0.85rem; padding:0 0.5rem; color:var(--text-muted);">Page 1</span>
+                            <button id="nextBtn" class="btn-page">Next <i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const DATA_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTK6qKIXFAV8jBSVHR3tlPWavJBPJAZjzf57xfN7_OzWkTGYdH5d3GOKeRO9AhvrXlPYDkOa1p4OPZ5/pub?output=csv';
+        
+        // State
+        let allData = [];
+        let currentFilteredData = []; 
+        let map;
+        let markers = []; 
+        let tableHeaders = [];
+        
+        // Chart Instances
+        let casteChartInstance = null;
+        let subcasteChartInstance = null;
+        let ageChartInstance = null;
+        let clusterChartInstance = null;
+
+        // Table Pagination State
+        let currentPage = 1;
+        const rowsPerPage = 50;
+
+        // HH Pagination State
+        let currentHHPage = 1;
+        const hhPerPage = 48; // Efficient: Render 48 cards at a time
+
+        // DOM Elements
+        const tableBody = document.querySelector('#dataTable tbody');
+        const tableHeadersRow = document.getElementById('tableHeadersRow');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const searchInput = document.getElementById('globalSearch');
+        const clusterFilter = document.getElementById('clusterFilter');
+        
+        // Pagination DOM (Table)
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const paginationInfo = document.getElementById('tablePaginationInfo');
+        const pageIndicator = document.getElementById('pageIndicator');
+
+        // Pagination DOM (HH)
+        const hhGrid = document.getElementById('hhGrid');
+        const prevHhBtn = document.getElementById('prevHhBtn');
+        const nextHhBtn = document.getElementById('nextHhBtn');
+        const hhPaginationInfo = document.getElementById('hhPaginationInfo');
+        const hhPageIndicator = document.getElementById('hhPageIndicator');
+
+        // Stats DOM
+        const statTotal = document.getElementById('stat-total');
+        const statHouseholds = document.getElementById('stat-households');
+        const statMale = document.getElementById('stat-male');
+        const statFemale = document.getElementById('stat-female');
+
+        // Modal DOM
+        const citizenModalOverlay = document.getElementById('citizenModalOverlay');
+        const citizenModal = document.getElementById('citizenModal');
+        const modalCitizenName = document.getElementById('modalCitizenName');
+        const modalAadhar = document.getElementById('modalAadhar');
+        const modalGender = document.getElementById('modalGender');
+        const modalDob = document.getElementById('modalDob');
+        const modalAge = document.getElementById('modalAge');
+        const modalCaste = document.getElementById('modalCaste');
+        const modalSubcaste = document.getElementById('modalSubcaste');
+
+        document.addEventListener('DOMContentLoaded', init);
+
+        function init() {
+            initMap();
+            fetchData();
+            
+            // Pagination Listeners (Table)
+            prevBtn.addEventListener('click', () => changePage(-1));
+            nextBtn.addEventListener('click', () => changePage(1));
+
+            // Pagination Listeners (HH)
+            prevHhBtn.addEventListener('click', () => changeHHPage(-1));
+            nextHhBtn.addEventListener('click', () => changeHHPage(1));
+            
+            // Filter Listeners (Search & Cluster)
+            searchInput.addEventListener('input', applyFilters);
+            clusterFilter.addEventListener('change', applyFilters);
+
+            // Modal Listener (Close on Click Outside)
+            citizenModalOverlay.addEventListener('click', (e) => {
+                if(e.target === citizenModalOverlay) closeCitizenPopup();
+            });
+            
+            // Modal Listener (Close on Escape)
+            document.addEventListener('keydown', (e) => {
+                if(e.key === "Escape") closeCitizenPopup();
+            });
+        }
+
+        function initMap() {
+            map = L.map('map').setView([20.5937, 78.9629], 5); 
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        function fetchData() {
+            Papa.parse(DATA_URL, {
+                download: true,
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    allData = results.data;
+                    
+                    // 1. Extract and Populate Cluster Filter
+                    populateClusterFilter(allData);
+
+                    if(allData.length > 0) {
+                        tableHeaders = Object.keys(allData[0]);
+                        buildTableHeaders(tableHeaders);
+                    }
+
+                    // Initial processing
+                    applyFilters();
+                    
+                    loadingOverlay.style.opacity = '0';
+                    setTimeout(() => loadingOverlay.style.display = 'none', 300);
+                },
+                error: function(err) {
+                    console.error("Error fetching data:", err);
+                    loadingOverlay.innerHTML = `<div style="color:red">Error loading data.</div>`;
+                }
+            });
+        }
+
+        function populateClusterFilter(data) {
+            const uniqueClusters = new Set(data.map(r => r['Cluster ID']));
+            const sortedClusters = Array.from(uniqueClusters).filter(c => c).sort();
+
+            sortedClusters.forEach(cluster => {
+                const option = document.createElement('option');
+                option.value = cluster;
+                option.textContent = cluster;
+                clusterFilter.appendChild(option);
+            });
+        }
+
+        function buildTableHeaders(headers) {
+            tableHeadersRow.innerHTML = '';
+            headers.forEach(header => {
+                const th = document.createElement('th');
+                th.textContent = header;
+                tableHeadersRow.appendChild(th);
+            });
+        }
+
+        function processData(data) {
+            updateDashboardStats(data);
+            renderTable(); 
+            renderMapMarkers(data);
+            renderCharts(data);
+            renderHHCards(data); // Render Households
+        }
+
+        // --- Tab Switching Logic ---
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            if (tabName === 'charts') document.querySelector('.tab-btn:first-child').classList.add('active');
+            if (tabName === 'hh') document.querySelector('.tab-btn:nth-child(2)').classList.add('active');
+            if (tabName === 'table') document.querySelector('.tab-btn:last-child').classList.add('active');
+
+            document.getElementById('tab-charts').classList.remove('active');
+            document.getElementById('tab-hh').classList.remove('active');
+            document.getElementById('tab-table').classList.remove('active');
+            
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+        }
+
+        // --- Citizen Popup Logic ---
+        function openCitizenPopup(name, hhId) {
+            // Find exact citizen row in currentFilteredData
+            const citizenRow = currentFilteredData.find(r => 
+                r['HH_ID'] === hhId && r['CITIZEN_NAME'] === name
+            );
+
+            if(citizenRow) {
+                // Populate Fields
+                modalCitizenName.textContent = citizenRow['CITIZEN_NAME'];
+                modalAadhar.textContent = citizenRow['AADHAR_NUMBER'] || 'Not Available';
+                modalGender.textContent = citizenRow['GENDER'] || 'Not Available';
+                modalDob.textContent = citizenRow['DOB_DT'] || 'Not Available';
+                modalAge.textContent = citizenRow['AGE_IN_YEARS'] || 'Not Available';
+                modalCaste.textContent = citizenRow['CASTE'] || 'Not Available';
+                modalSubcaste.textContent = citizenRow['SUBCASTE'] || 'Not Available';
+
+                // Show Modal
+                citizenModalOverlay.classList.add('active');
+            }
+        }
+
+        function closeCitizenPopup() {
+            citizenModalOverlay.classList.remove('active');
+        }
+
+        // --- ROBUST & EFFICIENT HH CARDS LOGIC ---
+        function renderHHCards(data) {
+            // 1. Efficient Grouping
+            const households = {};
+            data.forEach(row => {
+                const hhId = row['HH_ID'];
+                const lat = parseFloat(row['HH_LATITUDE']);
+                const lng = parseFloat(row['HH_LONGITUDE']);
+                
+                // Store coordinates for later use
+                const coords = (!isNaN(lat) && !isNaN(lng)) ? { lat, lng } : null;
+
+                if (!households[hhId]) {
+                    households[hhId] = {
+                        id: hhId,
+                        clusterId: row['Cluster ID'] || 'Unknown',
+                        address: row['Address'] || 'Not Available',
+                        mobile: row['MOBILE_NUMBER'] || 'Not Available',
+                        coords: coords,
+                        members: []
+                    };
+                }
+                households[hhId].members.push(row['CITIZEN_NAME']);
+            });
+
+            // 2. Convert to array
+            const householdArray = Object.values(households);
+            const totalHH = householdArray.length;
+
+            // 3. Pagination Logic
+            const totalPages = Math.ceil(totalHH / hhPerPage);
+            if (currentHHPage < 1) currentHHPage = 1;
+            if (currentHHPage > totalPages && totalPages > 0) currentHHPage = totalPages;
+
+            const start = (currentHHPage - 1) * hhPerPage;
+            const end = start + hhPerPage;
+            const displayHH = householdArray.slice(start, end);
+
+            // 4. Efficient DOM Construction using DocumentFragment
+            const fragment = document.createDocumentFragment();
+
+            if (displayHH.length === 0) {
+                hhGrid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:2rem; color:var(--text-muted);">No households found.</div>';
+                updateHHPagination(0);
+                return;
+            }
+
+            // 5. Build Nodes in Memory
+            displayHH.forEach(hh => {
+                const card = document.createElement('div');
+                card.className = 'hh-card';
+                
+                // Header: Only HH ID (Full Width)
+                const header = document.createElement('div');
+                header.className = 'hh-card-header';
+                header.innerHTML = `<span class="hh-id">${hh.id}</span>`;
+
+                // Body
+                const body = document.createElement('div');
+                body.className = 'hh-card-body';
+                
+                // NEW: Cluster Row (Below HH ID)
+                const clusterRow = document.createElement('div');
+                clusterRow.className = 'hh-cluster-row';
+                clusterRow.innerHTML = `<span class="hh-cluster-badge">${hh.clusterId}</span>`;
+                
+                // Address
+                const addressRow = document.createElement('div');
+                addressRow.className = 'hh-detail-row';
+                addressRow.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${hh.address.substring(0, 30)}${hh.address.length>30?'...':''}`;
+                
+                // Mobile
+                const mobileRow = document.createElement('div');
+                mobileRow.className = 'hh-detail-row';
+                if (hh.mobile && hh.mobile !== 'Not Available') {
+                    mobileRow.innerHTML = `<a href="tel:${hh.mobile}" style="color:var(--primary); text-decoration:none; font-weight:600;">
+                         <i class="fa-solid fa-phone"></i> ${hh.mobile}
+                       </a>`;
+                } else {
+                    mobileRow.innerHTML = `<i class="fa-solid fa-phone" style="opacity:0.3"></i> Not Available`;
+                }
+
+                // Members List
+                const membersTitle = document.createElement('div');
+                membersTitle.className = 'hh-members-title';
+                membersTitle.textContent = `Members (${hh.members.length})`;
+                
+                const membersList = document.createElement('ul');
+                membersList.className = 'hh-members-list';
+                
+                // Limit pills shown to avoid DOM bloat inside card
+                const displayMembers = hh.members.slice(0, 12); 
+                displayMembers.forEach(name => {
+                    const li = document.createElement('li');
+                    li.className = 'hh-member-pill';
+                    li.textContent = name;
+                    
+                    // ADD CLICK EVENT FOR POPUP
+                    li.onclick = () => openCitizenPopup(name, hh.id);
+                    
+                    membersList.appendChild(li);
+                });
+
+                if(hh.members.length > 12) {
+                     const moreLi = document.createElement('li');
+                     moreLi.className = 'hh-member-pill';
+                     moreLi.textContent = `+${hh.members.length - 12} more`;
+                     moreLi.style.background = '#e2e8f0';
+                     membersList.appendChild(moreLi);
+                }
+
+                // Footer with Maps Button
+                const footer = document.createElement('div');
+                footer.className = 'hh-card-footer';
+
+                if (hh.coords) {
+                    const googleMapsUrl = `https://www.google.com/maps?q=${hh.coords.lat},${hh.coords.lng}`;
+                    footer.innerHTML = `
+                        <a href="${googleMapsUrl}" target="_blank" class="hh-map-link">
+                            <i class="fa-solid fa-location-arrow"></i> Open in Google Maps
+                        </a>
+                    `;
+                } else {
+                    // Hide footer if no coords, or show message
+                    footer.style.display = 'none';
+                }
+
+                // Assemble Card: Header -> Body (Cluster -> Address -> Mobile -> Members) -> Footer
+                body.appendChild(clusterRow); // Add cluster row first
+                body.appendChild(addressRow);
+                body.appendChild(mobileRow);
+                body.appendChild(membersTitle);
+                body.appendChild(membersList);
+                body.appendChild(footer);
+
+                card.appendChild(header);
+                card.appendChild(body);
+
+                // Append Card to Fragment
+                fragment.appendChild(card);
+            });
+
+            // 6. Inject into DOM (Single Re-flow)
+            hhGrid.innerHTML = '';
+            hhGrid.appendChild(fragment);
+
+            updateHHPagination(totalPages);
+        }
+
+        function updateHHPagination(totalPages) {
+            const totalItems = currentFilteredData.reduce((acc, curr) => acc.add(curr['HH_ID']), new Set()).size;
+            const totalPagesCalc = Math.ceil(totalItems / hhPerPage);
+            
+            const start = totalItems === 0 ? 0 : (currentHHPage - 1) * hhPerPage + 1;
+            const end = Math.min(currentHHPage * hhPerPage, totalItems);
+
+            hhPaginationInfo.textContent = `Showing ${start}-${end} of ${totalItems}`;
+            hhPageIndicator.textContent = `Page ${currentHHPage} of ${totalPagesCalc || 1}`;
+
+            prevHhBtn.disabled = currentHHPage <= 1;
+            nextHhBtn.disabled = currentHHPage >= totalPagesCalc || totalPagesCalc === 0;
+        }
+
+        function changeHHPage(direction) {
+            currentHHPage += direction;
+            renderHHCards(currentFilteredData);
+        }
+
+        // --- Charts Logic ---
+        function renderCharts(data) {
+            // 1. Caste
+            const casteCounts = {};
+            data.forEach(row => {
+                const c = row['CASTE'];
+                if (c && c.trim() !== '') casteCounts[c] = (casteCounts[c] || 0) + 1;
+            });
+
+            // 2. Subcaste
+            const subcasteCounts = {};
+            data.forEach(row => {
+                const sc = row['SUBCASTE'];
+                if (sc && sc.trim() !== '') subcasteCounts[sc] = (subcasteCounts[sc] || 0) + 1;
+            });
+
+            // 3. Age (Binning)
+            const ageGroups = { '0-18': 0, '19-30': 0, '31-50': 0, '51+': 0 };
+            data.forEach(row => {
+                const age = parseInt(row['AGE_IN_YEARS']);
+                if (!isNaN(age)) {
+                    if (age <= 18) ageGroups['0-18']++;
+                    else if (age <= 30) ageGroups['19-30']++;
+                    else if (age <= 50) ageGroups['31-50']++;
+                    else ageGroups['51+']++;
+                }
+            });
+
+            // 4. Cluster HH
+            const clusterHHCounts = {};
+            data.forEach(row => {
+                const cluster = row['Cluster ID'];
+                const hhId = row['HH_ID'];
+                if (cluster && hhId) {
+                    if (!clusterHHCounts[cluster]) clusterHHCounts[cluster] = new Set();
+                    clusterHHCounts[cluster].add(hhId);
+                }
+            });
+            const clusterLabels = Object.keys(clusterHHCounts).sort();
+            const clusterDataPoints = clusterLabels.map(c => clusterHHCounts[c].size);
+
+            // Destroy
+            if (casteChartInstance) casteChartInstance.destroy();
+            if (subcasteChartInstance) subcasteChartInstance.destroy();
+            if (ageChartInstance) ageChartInstance.destroy();
+            if (clusterChartInstance) clusterChartInstance.destroy();
+
+            // 1. Caste
+            const casteCtx = document.getElementById('casteChart').getContext('2d');
+            casteChartInstance = new Chart(casteCtx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(casteCounts),
+                    datasets: [{
+                        data: Object.values(casteCounts),
+                        backgroundColor: ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // 2. Subcaste
+            const subcasteCtx = document.getElementById('subcasteChart').getContext('2d');
+            subcasteChartInstance = new Chart(subcasteCtx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(subcasteCounts),
+                    datasets: [{
+                        data: Object.values(subcasteCounts),
+                        backgroundColor: ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#d1fae5'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // 3. Age
+            const ageCtx = document.getElementById('ageChart').getContext('2d');
+            ageChartInstance = new Chart(ageCtx, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(ageGroups),
+                    datasets: [{
+                        label: 'Count',
+                        data: Object.values(ageGroups),
+                        backgroundColor: ['#f59e0b', '#fbbf24', '#fcd34d', '#fef3c7'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // 4. Cluster
+            const clusterCtx = document.getElementById('clusterChart').getContext('2d');
+            clusterChartInstance = new Chart(clusterCtx, {
+                type: 'bar',
+                indexAxis: 'y',
+                data: {
+                    labels: clusterLabels,
+                    datasets: [{
+                        label: 'Households',
+                        data: clusterDataPoints,
+                        backgroundColor: '#6366f1',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { x: { beginAtZero: true } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // --- Core Filtering Logic ---
+        function applyFilters() {
+            const query = searchInput.value.toLowerCase().trim();
+            const selectedCluster = clusterFilter.value;
+
+            let targetHHIds = new Set();
+
+            if (query === '') {
+                currentFilteredData = allData.filter(row => {
+                    return selectedCluster === 'all' || (row['Cluster ID'] == selectedCluster);
+                });
+            } else {
+                allData.forEach(row => {
+                    const matchesCluster = selectedCluster === 'all' || (row['Cluster ID'] == selectedCluster);
+                    if (!matchesCluster) return;
+                    const matchesSearch = Object.values(row).some(val => String(val).toLowerCase().includes(query));
+                    if (matchesSearch) {
+                        if (row['HH_ID']) targetHHIds.add(row['HH_ID']);
+                    }
+                });
+                currentFilteredData = allData.filter(row => {
+                    const matchesCluster = selectedCluster === 'all' || (row['Cluster ID'] == selectedCluster);
+                    return matchesCluster && targetHHIds.has(row['HH_ID']);
+                });
+            }
+
+            currentPage = 1; // Reset Table Page
+            currentHHPage = 1; // Reset Cards Page
+            processData(currentFilteredData);
+        }
+
+        function updateDashboardStats(data) {
+            const total = data.length;
+            let femaleCount = 0;
+            let maleCount = 0;
+            const uniqueHH = new Set();
+
+            data.forEach(row => {
+                const gender = (row['GENDER'] || '').toString().toUpperCase().trim();
+                const hhId = row['HH_ID'];
+
+                if (hhId) uniqueHH.add(hhId);
+
+                if (gender === 'MALE' || gender === 'M') maleCount++;
+                else if (gender === 'FEMALE' || gender === 'F') femaleCount++;
+            });
+
+            animateValue(statTotal, parseInt(statTotal.innerText), total, 1000);
+            animateValue(statHouseholds, parseInt(statHouseholds.innerText), uniqueHH.size, 1000);
+            animateValue(statMale, parseInt(statMale.innerText), maleCount, 1000);
+            animateValue(statFemale, parseInt(statFemale.innerText), femaleCount, 1000);
+        }
+
+        function renderTable() {
+            tableBody.innerHTML = '';
+            
+            const totalItems = currentFilteredData.length;
+            const totalPages = Math.ceil(totalItems / rowsPerPage);
+            
+            if (currentPage < 1) currentPage = 1;
+            if (currentPage > totalPages && totalPages > 0) currentPage = totalPages;
+
+            const start = (currentPage - 1) * rowsPerPage;
+            const end = start + rowsPerPage;
+            const displayData = currentFilteredData.slice(start, end);
+
+            if (displayData.length === 0) {
+                const colspan = tableHeaders.length > 0 ? tableHeaders.length : 1;
+                tableBody.innerHTML = `<tr><td colspan="${colspan}" style="text-align:center; padding: 2rem;">No records found.</td></tr>`;
+                updateTablePaginationControls(0);
+                return;
+            }
+
+            displayData.forEach(row => {
+                const tr = document.createElement('tr');
+                tableHeaders.forEach(header => {
+                    const td = document.createElement('td');
+                    let value = row[header] || '';
+                    if (header === 'EKYCSTATUS') {
+                        const valStr = (value || '').toString().toLowerCase();
+                        let badgeClass = 'badge-pending';
+                        if(valStr === 'yes' || valStr === 'y') badgeClass = 'badge-success';
+                        if(valStr === 'no' || valStr === 'n') badgeClass = 'badge-error';
+                        td.innerHTML = `<span class="badge ${badgeClass}">${value || '-'}</span>`;
+                    } else {
+                        td.textContent = value;
+                    }
+                    tr.appendChild(td);
+                });
+                tableBody.appendChild(tr);
+            });
+
+            updateTablePaginationControls(totalPages);
+        }
+
+        function updateTablePaginationControls(totalPages) {
+            const totalItems = currentFilteredData.length;
+            const start = totalItems === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1;
+            const end = Math.min(currentPage * rowsPerPage, totalItems);
+
+            paginationInfo.textContent = `Showing ${start}-${end} of ${totalItems}`;
+            pageIndicator.textContent = `Page ${currentPage} of ${totalPages || 1}`;
+
+            prevBtn.disabled = currentPage <= 1;
+            nextBtn.disabled = currentPage >= totalPages || totalPages === 0;
+        }
+
+        function changePage(direction) {
+            currentPage += direction;
+            renderTable();
+        }
+
+        // --- Helper: Generate consistent color from string (Cluster ID) ---
+        function stringToColor(str) {
+            if(!str) return '#999999'; 
+            
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            const h = Math.abs(hash) % 360; 
+            return `hsl(${h}, 75%, 45%)`; 
+        }
+
+        // --- Map Rendering ---
+        function renderMapMarkers(data) {
+            markers.forEach(marker => map.removeLayer(marker));
+            markers = [];
+
+            const households = {};
+            data.forEach(row => {
+                const hhId = row['HH_ID'];
+                const lat = parseFloat(row['HH_LATITUDE']);
+                const lng = parseFloat(row['HH_LONGITUDE']);
+
+                if (isNaN(lat) || isNaN(lng)) return;
+
+                if (!households[hhId]) {
+                    households[hhId] = {
+                        lat: lat,
+                        lng: lng,
+                        id: hhId,
+                        address: row['Address'] || 'Unknown Address',
+                        mobile: row['MOBILE_NUMBER'] || 'Not Available',
+                        clusterId: row['Cluster ID'] || 'Unknown',
+                        members: []
+                    };
+                }
+                households[hhId].members.push({
+                    name: row['CITIZEN_NAME'],
+                    gender: row['GENDER'],
+                    status: row['EKYCSTATUS']
+                });
+            });
+
+            const bounds = L.latLngBounds();
+
+            Object.values(households).forEach(house => {
+                const color = stringToColor(house.clusterId);
+                
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `
+                        <div class="marker-container">
+                            <div class="marker-pin" style="background: ${color}">
+                                <div class="marker-icon">
+                                    <i class="fa-solid fa-house"></i>
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 36]
+                });
+
+                const marker = L.marker([house.lat, house.lng], { icon: customIcon }).addTo(map);
+
+                // 1. Hover Tooltip
+                marker.bindTooltip(`
+                    <div style="font-weight:600; color:#2563eb">${house.id}</div>
+                    <div style="font-size:0.8rem; color:#666;">${house.address}</div>
+                `, {
+                    permanent: false,
+                    direction: 'top',
+                    offset: [0, -20],
+                    className: 'marker-tooltip'
+                });
+
+                // 2. Detailed Popup Content
+                const googleMapsUrl = `https://www.google.com/maps?q=${house.lat},${house.lng}`;
+                
+                const mobileLink = (house.mobile && house.mobile !== 'Not Available')
+                    ? `<a href="tel:${house.mobile}" style="color:#2563eb; text-decoration:none; font-weight:600; display:flex; align-items:center; gap:5px;">
+                         <i class="fa-solid fa-phone"></i> ${house.mobile}
+                       </a>`
+                    : `<span style="color:#64748b;">${house.mobile}</span>`;
+
+                const popupContent = `
+                    <div style="font-family: 'Inter', sans-serif; min-width: 200px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                            <h4 style="margin:0; color:#2563eb; font-size: 1rem;">
+                                ${house.id}
+                            </h4>
+                        </div>
+                        <div style="font-size:0.85rem; line-height: 1.5;">
+                            <div><strong>Cluster ID:</strong> <span style="color:${color}; font-weight:bold;">${house.clusterId}</span></div>
+                            <div><strong>Mobile:</strong> ${mobileLink}</div>
+                            <div><strong>Members:</strong> ${house.members.length}</div>
+                            <div style="margin-top:5px;"><strong>Address:</strong><br>${house.address}</div>
+                            
+                            <div style="margin-top:8px; font-weight:600; font-size:0.8rem; color:#64748b;">Household Members:</div>
+                            <ul style="margin:5px 0; padding-left:15px; font-size:0.8rem;">
+                                ${house.members.map(m => `<li>${m.name} (${m.gender})</li>`).join('')}
+                            </ul>
+                            
+                            <div style="margin-top:10px; text-align:center;">
+                                <a href="${googleMapsUrl}" target="_blank" 
+                                   style="display:inline-block; background:#2563eb; color:white; padding:6px 12px; 
+                                          border-radius:4px; text-decoration:none; font-size:0.85rem; font-weight:600;">
+                                    <i class="fa-solid fa-location-arrow"></i> Open in Google Maps
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                marker.bindPopup(popupContent);
+                markers.push(marker);
+                bounds.extend([house.lat, house.lng]);
+            });
+
+            if (markers.length > 0) {
+                map.fitBounds(bounds, { padding: [50, 50] });
+            }
+        }
+
+        function animateValue(obj, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.innerHTML = Math.floor(progress * (end - start) + start);
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+    </script>
+</body>
+</html>
